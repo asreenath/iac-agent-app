@@ -1,6 +1,7 @@
 # pyright: reportMissingImports=false, reportAttributeAccessIssue=false
 from google.adk.agents import LlmAgent, SequentialAgent
 
+from iac_agent.config import get_model
 from iac_agent.prompts.codegen import CODEGEN_PROMPT
 from iac_agent.prompts.compliance import COMPLIANCE_PROMPT
 from iac_agent.prompts.planner import PLANNER_PROMPT
@@ -16,7 +17,7 @@ from iac_agent.tools.terraform import (
 # Pipeline-local agent instances (ADK agents can only have one parent)
 _deploy_codegen = LlmAgent(
     name="deploy_codegen",
-    model="gemini-2.5-flash",
+    model=get_model(),
     description="Generates Terraform/OpenTofu HCL code for the deploy pipeline.",
     instruction=CODEGEN_PROMPT,
     tools=[read_file, write_file, list_directory, terraform_fmt, terraform_validate],
@@ -25,7 +26,7 @@ _deploy_codegen = LlmAgent(
 
 _deploy_compliance = LlmAgent(
     name="deploy_compliance",
-    model="gemini-2.5-flash",
+    model=get_model(),
     description="Validates IaC configurations for the deploy pipeline.",
     instruction=COMPLIANCE_PROMPT,
     tools=[run_tfsec, run_checkov, check_policy, read_file, list_directory],
@@ -34,7 +35,7 @@ _deploy_compliance = LlmAgent(
 
 _deploy_planner = LlmAgent(
     name="deploy_planner",
-    model="gemini-2.5-flash",
+    model=get_model(),
     description="Creates execution plan for the deploy pipeline.",
     instruction=PLANNER_PROMPT,
     tools=[terraform_plan, terraform_show, read_file],

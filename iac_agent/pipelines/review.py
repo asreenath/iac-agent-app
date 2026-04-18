@@ -1,6 +1,7 @@
 # pyright: reportMissingImports=false, reportAttributeAccessIssue=false
 from google.adk.agents import LlmAgent, LoopAgent
 
+from iac_agent.config import get_model
 from iac_agent.prompts.codegen import CODEGEN_PROMPT
 from iac_agent.prompts.compliance import COMPLIANCE_PROMPT
 from iac_agent.tools.filesystem import list_directory, read_file, write_file
@@ -9,7 +10,7 @@ from iac_agent.tools.terraform import terraform_fmt, terraform_validate
 # Pipeline-local agent instances (ADK agents can only have one parent)
 _review_codegen = LlmAgent(
     name="review_codegen",
-    model="gemini-2.5-flash",
+    model=get_model(),
     description="Generates Terraform/OpenTofu HCL code for the review pipeline.",
     instruction=CODEGEN_PROMPT,
     tools=[read_file, write_file, list_directory, terraform_fmt, terraform_validate],
@@ -18,7 +19,7 @@ _review_codegen = LlmAgent(
 
 code_reviewer = LlmAgent(
     name="code_reviewer",
-    model="gemini-2.5-flash",
+    model=get_model(),
     description="Reviews generated Terraform code for quality, security, and best practices. Provides actionable feedback or approves.",
     instruction=(
         "You are a senior Terraform code reviewer. Review the generated_code from session state. "

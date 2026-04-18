@@ -1,6 +1,7 @@
 # pyright: reportMissingImports=false, reportAttributeAccessIssue=false
 from google.adk.agents import LlmAgent, ParallelAgent, SequentialAgent
 
+from iac_agent.config import get_model
 from iac_agent.prompts.compliance import COMPLIANCE_PROMPT
 from iac_agent.prompts.cost import COST_PROMPT
 from iac_agent.prompts.drift import DRIFT_PROMPT
@@ -19,7 +20,7 @@ from iac_agent.tools.terraform import (
 # Pipeline-local agent instances (ADK agents can only have one parent)
 _audit_compliance = LlmAgent(
     name="audit_compliance",
-    model="gemini-2.5-flash",
+    model=get_model(),
     description="Validates IaC configurations for the audit pipeline.",
     instruction=COMPLIANCE_PROMPT,
     tools=[run_tfsec, run_checkov, check_policy, read_file, list_directory],
@@ -28,7 +29,7 @@ _audit_compliance = LlmAgent(
 
 _audit_cost = LlmAgent(
     name="audit_cost",
-    model="gemini-2.5-flash",
+    model=get_model(),
     description="Estimates costs for the audit pipeline.",
     instruction=COST_PROMPT,
     tools=[estimate_cost, compare_costs, get_pricing, terraform_show],
@@ -37,7 +38,7 @@ _audit_cost = LlmAgent(
 
 _audit_drift = LlmAgent(
     name="audit_drift",
-    model="gemini-2.5-flash",
+    model=get_model(),
     description="Detects infrastructure drift for the audit pipeline.",
     instruction=DRIFT_PROMPT,
     tools=[terraform_plan, terraform_refresh, terraform_state_list, get_cloud_status, compare_state_snapshots, save_state_snapshot],
@@ -46,7 +47,7 @@ _audit_drift = LlmAgent(
 
 audit_aggregator = LlmAgent(
     name="audit_aggregator",
-    model="gemini-2.5-flash",
+    model=get_model(),
     description="Aggregates results from parallel compliance, cost, and drift checks into a unified audit report.",
     instruction="You are an audit report aggregator. Combine the compliance_report, cost_estimate, and drift_report from the session state into a single, prioritized audit report. Group findings by severity (critical, high, medium, low). Provide an executive summary at the top.",
     output_key="audit_report",
