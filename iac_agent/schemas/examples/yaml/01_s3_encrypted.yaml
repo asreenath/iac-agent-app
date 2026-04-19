@@ -1,0 +1,43 @@
+version: "1.0"
+metadata:
+  name: secure-data-bucket
+  description: S3 bucket with versioning and server-side encryption.
+  region: us-east-1
+  tags:
+    team: platform
+    env: production
+
+resources:
+  data_bucket:
+    type: aws:s3:bucket
+    description: Encrypted data storage bucket with versioning.
+    properties:
+      bucket_name: acme-secure-data-prod
+      versioning:
+        enabled: true
+      encryption:
+        algorithm: aws:kms
+        kms_key_id: alias/data-key
+      lifecycle_rules:
+        - id: archive-old
+          enabled: true
+          transition:
+            days: 90
+            storage_class: GLACIER
+        - id: expire-noncurrent
+          enabled: true
+          noncurrent_version_expiration:
+            days: 180
+      public_access_block:
+        block_public_acls: true
+        block_public_policy: true
+        ignore_public_acls: true
+        restrict_public_buckets: true
+
+outputs:
+  bucket_arn:
+    description: ARN of the data bucket.
+    value: "${resources.data_bucket.arn}"
+  bucket_name:
+    description: Name of the data bucket.
+    value: "${resources.data_bucket.bucket_name}"

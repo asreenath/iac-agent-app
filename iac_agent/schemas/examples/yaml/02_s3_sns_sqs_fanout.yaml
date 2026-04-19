@@ -1,0 +1,147 @@
+version: "1.0"
+metadata:
+  name: s3-event-fanout
+  description: S3 upload events fan out via SNS to multiple SQS queues for parallel processing.
+  region: us-east-1
+  tags:
+    team: data-engineering
+    env: production
+
+variables:
+  retention_days:
+    type: number
+    description: SQS message retention in days.
+    default: 7
+
+resources:
+  uploads_bucket:
+    type: aws:s3:bucket
+    description: Bucket receiving file uploads.
+    properties:
+      bucket_name: acme-uploads-prod
+      versioning:
+        enabled: true
+      encryption:
+        algorithm: AES256
+
+  upload_notifications_topic:
+    type: aws:sns:topic
+    description: SNS topic that receives S3 upload events.
+    properties:
+      topic_name: upload-notifications
+      display_name: Upload Notifications
+
+  bucket_to_sns:
+    type: aws:s3:bucket_notification
+    description: Notify SNS on object creation.
+    properties:
+      bucket: uploads_bucket
+      events:
+        - s3:ObjectCreated:*
+      filter_prefix: incoming/
+      destination: upload_notifications_topic
+    depends_on:
+      - uploads_bucket
+      - upload_notifications_topic
+
+  processing_queue:
+    type: aws:sqs:queue
+    description: Queue for file processing workers.
+    properties:
+      queue_name: file-processing
+      visibility_timeout: 300
+      message_retention_seconds: "${variables.retention_days * 86400}"
+      dead_letter_queue:
+        target: processing_dlq
+        max_receive_count: 3
+
+  processing_dlq:
+    type: aws:sqs:queue
+    description: Dead letter queue for failed processing attempts.
+    properties:
+      queue_name: file-processing-dlq
+      message_retention_seconds: 1209600
+
+  analytics_queue:
+    type: aws:sqs:queue
+    description: Queue for analytics pipeline ingestion.
+    properties:
+      queue_name: file-analytics
+      visibility_timeout: 120
+      message_retention_seconds: 604800
+
+  sns_to_processing:
+    type: aws:sns:subscription
+    description: Route upload events to processing queue.
+    properties:
+      topic: upload_notifications_topic
+      protocol: sqs
+      endpoint: processing_queue
+      raw_message_delivery: true
+
+  sns_to_analytics:
+    type: aws:sns:subscription
+    description: Route upload events to analytics queue.
+    properties:
+      topic: upload_notifications_topic
+      protocol: sqs
+      endpoint: analytics_queue
+      raw_message_delivery: true
+      filter_policy:
+        file_type:
+          - csv
+          - parquet
+
+  processing_queue_policy:
+    type: aws:sqs:queue_policy
+    description: Allow SNS to send messages to processing queue.
+    properties:
+      queue: processing_queue
+      policy:
+        allow_principals:
+          - service: sns.amazonaws.com
+        allow_actions:
+          - sqs:SendMessage
+        condition:
+          source_arn: "${resources.upload_notifications_topic.arn}"
+
+  analytics_queue_policy:
+    type: aws:sqs:queue_policy
+    description: Allow SNS to send messages to analytics queue.
+    properties:
+      queue: analytics_queue
+      policy:
+        allow_principals:
+          - service: sns.amazonaws.com
+        allow_actions:
+          - sqs:SendMessage
+        condition:
+          source_arn: "${resources.upload_notifications_topic.arn}"
+
+connections:
+  - from: uploads_bucket
+    to: upload_notifications_topic
+    type: event
+    config:
+      events: ["s3:ObjectCreated:*"]
+      filter_prefix: incoming/
+  - from: upload_notifications_topic
+    to: processing_queue
+    type: subscribe
+  - from: upload_notifications_topic
+    to: analytics_queue
+    type: subscribe
+    config:
+      filter_policy:
+        file_type: [csv, parquet]
+
+outputs:
+  processing_queue_url:
+    description: URL of the processing queue.
+    value: "${resources.processing_queue.url}"
+  analytics_queue_url:
+    description: URL of the analytics queue.
+    value: "${resources.analytics_queue.url}"
+  topic_arn:
+    description: ARN of the notifications topic.
+    value: "${resources.upload_notifications_topic.arn}"

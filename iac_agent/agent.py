@@ -4,6 +4,7 @@ from google.adk.agents import LlmAgent
 
 from iac_agent.agents.codegen import codegen_agent
 from iac_agent.agents.compliance import compliance_agent
+from iac_agent.agents.convert import convert_agent
 from iac_agent.agents.cost import cost_agent
 from iac_agent.agents.debug import debug_agent
 from iac_agent.agents.drift import drift_agent
@@ -29,6 +30,7 @@ root_agent = LlmAgent(
         multicloud_agent,
         debug_agent,
         drift_agent,
+        convert_agent,
         deploy_pipeline,
         audit_pipeline,
         review_pipeline,

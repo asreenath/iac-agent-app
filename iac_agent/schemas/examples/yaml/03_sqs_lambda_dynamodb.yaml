@@ -1,0 +1,155 @@
+version: "1.0"
+metadata:
+  name: async-order-processor
+  description: Serverless order processing - SQS triggers Lambda which writes to DynamoDB.
+  region: us-east-1
+  tags:
+    team: commerce
+    env: production
+
+variables:
+  batch_size:
+    type: number
+    description: Number of SQS messages per Lambda invocation.
+    default: 10
+  table_billing_mode:
+    type: string
+    description: DynamoDB billing mode.
+    default: PAY_PER_REQUEST
+
+resources:
+  orders_table:
+    type: aws:dynamodb:table
+    description: Stores processed order records.
+    properties:
+      table_name: orders
+      billing_mode: "${variables.table_billing_mode}"
+      hash_key: order_id
+      range_key: created_at
+      attributes:
+        - name: order_id
+          type: S
+        - name: created_at
+          type: N
+        - name: customer_id
+          type: S
+      global_secondary_indexes:
+        - name: customer-orders-index
+          hash_key: customer_id
+          range_key: created_at
+          projection_type: ALL
+      point_in_time_recovery: true
+      ttl:
+        attribute: expires_at
+        enabled: true
+
+  orders_queue:
+    type: aws:sqs:queue
+    description: Incoming order events for processing.
+    properties:
+      queue_name: incoming-orders
+      visibility_timeout: 900
+      message_retention_seconds: 345600
+      dead_letter_queue:
+        target: orders_dlq
+        max_receive_count: 5
+
+  orders_dlq:
+    type: aws:sqs:queue
+    description: Dead letter queue for failed order processing.
+    properties:
+      queue_name: incoming-orders-dlq
+      message_retention_seconds: 1209600
+
+  processor_role:
+    type: aws:iam:role
+    description: Execution role for the order processor Lambda.
+    properties:
+      role_name: order-processor-role
+      assume_role_policy:
+        service: lambda.amazonaws.com
+      managed_policies:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+
+  processor_policy:
+    type: aws:iam:policy
+    description: Permissions for Lambda to read SQS and write DynamoDB.
+    properties:
+      policy_name: order-processor-policy
+      role: processor_role
+      statements:
+        - effect: Allow
+          actions:
+            - sqs:ReceiveMessage
+            - sqs:DeleteMessage
+            - sqs:GetQueueAttributes
+          resources:
+            - "${resources.orders_queue.arn}"
+        - effect: Allow
+          actions:
+            - dynamodb:PutItem
+            - dynamodb:UpdateItem
+            - dynamodb:GetItem
+          resources:
+            - "${resources.orders_table.arn}"
+            - "${resources.orders_table.arn}/index/*"
+
+  order_processor:
+    type: aws:lambda:function
+    description: Processes incoming orders from SQS and persists to DynamoDB.
+    properties:
+      function_name: order-processor
+      runtime: python3.12
+      handler: handler.process_order
+      code:
+        s3_bucket: acme-deploy-artifacts
+        s3_key: lambdas/order-processor/latest.zip
+      memory_size: 256
+      timeout: 60
+      role: processor_role
+      environment:
+        TABLE_NAME: "${resources.orders_table.table_name}"
+        DLQ_URL: "${resources.orders_dlq.url}"
+    depends_on:
+      - processor_role
+      - processor_policy
+
+  sqs_trigger:
+    type: aws:lambda:event_source_mapping
+    description: SQS trigger for the order processor Lambda.
+    properties:
+      event_source: orders_queue
+      function: order_processor
+      batch_size: "${variables.batch_size}"
+      maximum_batching_window: 5
+      function_response_types:
+        - ReportBatchItemFailures
+    depends_on:
+      - order_processor
+      - orders_queue
+
+connections:
+  - from: orders_queue
+    to: order_processor
+    type: trigger
+    config:
+      batch_size: "${variables.batch_size}"
+  - from: order_processor
+    to: orders_table
+    type: write
+  - from: orders_queue
+    to: orders_dlq
+    type: event
+    config:
+      condition: max_receive_count_exceeded
+
+outputs:
+  queue_url:
+    description: URL to send order events to.
+    value: "${resources.orders_queue.url}"
+  table_name:
+    description: DynamoDB table name for orders.
+    value: "${resources.orders_table.table_name}"
+  function_arn:
+    description: ARN of the processor Lambda.
+    value: "${resources.order_processor.arn}"

@@ -1,0 +1,155 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "InfraSpec",
+  "description": "Custom IaC YAML specification for defining multi-service AWS architectures with interconnections.",
+  "type": "object",
+  "required": ["version", "metadata", "resources"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "string",
+      "enum": ["1.0"],
+      "description": "Schema version."
+    },
+    "metadata": {
+      "$ref": "#/definitions/Metadata"
+    },
+    "variables": {
+      "type": "object",
+      "description": "Input variables for the spec.",
+      "additionalProperties": {
+        "$ref": "#/definitions/Variable"
+      }
+    },
+    "resources": {
+      "type": "object",
+      "description": "Named resources keyed by logical ID.",
+      "additionalProperties": {
+        "$ref": "#/definitions/Resource"
+      },
+      "minProperties": 1
+    },
+    "connections": {
+      "type": "array",
+      "description": "Explicit data-flow or event connections between resources.",
+      "items": {
+        "$ref": "#/definitions/Connection"
+      }
+    },
+    "outputs": {
+      "type": "object",
+      "description": "Values exported from this spec.",
+      "additionalProperties": {
+        "$ref": "#/definitions/Output"
+      }
+    }
+  },
+  "definitions": {
+    "Metadata": {
+      "type": "object",
+      "required": ["name", "region"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Human-readable name for this architecture."
+        },
+        "description": {
+          "type": "string"
+        },
+        "region": {
+          "type": "string",
+          "description": "AWS region."
+        },
+        "tags": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    },
+    "Variable": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["string", "number", "bool", "list", "map"]
+        },
+        "description": { "type": "string" },
+        "default": {}
+      }
+    },
+    "Resource": {
+      "type": "object",
+      "required": ["type", "properties"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "AWS service type.",
+          "enum": [
+            "aws:s3:bucket",
+            "aws:sqs:queue",
+            "aws:sns:topic",
+            "aws:lambda:function",
+            "aws:dynamodb:table",
+            "aws:iam:role",
+            "aws:iam:policy",
+            "aws:s3:bucket_notification",
+            "aws:sns:subscription",
+            "aws:sqs:queue_policy",
+            "aws:lambda:event_source_mapping",
+            "aws:lambda:permission"
+          ]
+        },
+        "description": { "type": "string" },
+        "properties": {
+          "type": "object",
+          "description": "Service-specific configuration properties."
+        },
+        "depends_on": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Logical IDs of resources this resource depends on."
+        }
+      }
+    },
+    "Connection": {
+      "type": "object",
+      "required": ["from", "to", "type"],
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "type": "string",
+          "description": "Logical ID of the source resource."
+        },
+        "to": {
+          "type": "string",
+          "description": "Logical ID of the target resource."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["event", "subscribe", "invoke", "read", "write", "trigger"],
+          "description": "Nature of the connection."
+        },
+        "config": {
+          "type": "object",
+          "description": "Connection-specific configuration (e.g. filter, batch size)."
+        }
+      }
+    },
+    "Output": {
+      "type": "object",
+      "required": ["value"],
+      "additionalProperties": false,
+      "properties": {
+        "description": { "type": "string" },
+        "value": {
+          "type": "string",
+          "description": "Reference expression (e.g. '${resources.my_bucket.arn}')."
+        }
+      }
+    }
+  }
+}

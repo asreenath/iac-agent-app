@@ -1,40 +1,51 @@
 """Centralized model configuration for the IaC agent app.
 
-Uses LiteLLM's github_copilot provider to route Claude models through
-a GitHub Copilot subscription. First run triggers a one-time device code
-login in the browser; tokens are cached at ~/.config/litellm/github_copilot/
-and auto-refresh thereafter.
+Uses LiteLLM proxy models (default: deepseek-chat via litellm proxy).
+Configure your LiteLLM proxy endpoint via LITELLM_MODEL_LIST environment variable
+or use direct model provider endpoints (openai/azure/anthropic/etc).
 
-Available models (github_copilot/ prefix):
-  claude-sonnet-4.5    128K context, 16K output
-  claude-sonnet-4      128K context, 16K output
-  claude-opus-4.5      128K context, 16K output
-  claude-opus-4.6-fast 128K context, 16K output
-  claude-haiku-4.5     128K context, 16K output
+Common DeepSeek models via LiteLLM proxy:
+  deepseek-chat        128K context (via litellm proxy: bedrock/deepseek-v3-2)
+  deepseek-coder       128K context
+  deepseek-v3-2        Latest DeepSeek model
+  
+Other models via LiteLLM proxy:
+  gpt-4o               OpenAI GPT-4o
+  claude-3-5-sonnet    Anthropic Claude (if configured)
+  gemini-pro           Google Gemini
 """
 
 from __future__ import annotations
 
 import os
 
-import litellm
+# Remove GitHub Copilot specific configuration
+# LiteLLM will use default configuration or environment variables
 from google.adk.models.lite_llm import LiteLlm
 
-# Claude supports system messages natively; disable the default
-# system-to-assistant conversion that the github_copilot provider applies.
-litellm.disable_copilot_system_to_assistant = True
-
+# Default to DeepSeek via LiteLLM proxy
 DEFAULT_MODEL = os.getenv(
-    "IAC_AGENT_MODEL", "github_copilot/claude-sonnet-4.5"
+    "IAC_AGENT_MODEL", "deepseek-chat"
 )
 COORDINATOR_MODEL = os.getenv(
-    "IAC_COORDINATOR_MODEL", "github_copilot/claude-sonnet-4.5"
+    "IAC_COORDINATOR_MODEL", "deepseek-chat"
 )
+LITELLM_PROXY_URL = os.getenv("LITELLM_PROXY_URL", "")
+LITELLM_PROXY_API_KEY = os.getenv("LITELLM_PROXY_API_KEY", "")
+
+
+def _proxy_kwargs(model: str) -> dict:
+    # LiteLLM proxy requires: openai/ prefix (routes via OpenAI-compatible endpoint),
+    # api_base (proxy URL), api_key (proxy master key for auth).
+    if not LITELLM_PROXY_URL:
+        return {"model": model}
+    prefixed = model if "/" in model else f"openai/{model}"
+    return {"model": prefixed, "api_base": LITELLM_PROXY_URL, "api_key": LITELLM_PROXY_API_KEY}
 
 
 def get_model(override: str | None = None) -> LiteLlm:
-    return LiteLlm(model=override or DEFAULT_MODEL)
+    return LiteLlm(**_proxy_kwargs(override or DEFAULT_MODEL))
 
 
 def get_coordinator_model() -> LiteLlm:
-    return LiteLlm(model=COORDINATOR_MODEL)
+    return LiteLlm(**_proxy_kwargs(COORDINATOR_MODEL))
