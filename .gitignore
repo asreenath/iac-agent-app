@@ -24,3 +24,30 @@ htmlcov/
 *.tfstate.*
 .terraform/
 .serena/
+# Additional ignores
+*.log
+*.bak
+*.swp
+*.tmp
+*.temp
+*.old
+*.out
+*.pid
+*.pid.lock
+.DS_Store
+# VSCode
+.vscode/
+# Jupyter
+.ipynb_checkpoints/
+# Mac
+.AppleDouble
+.LSOverride
+# Archives
+*.gz
+*.zip
+*.tar
+*.tar.gz
+*.rar
+*.7z
+*.dmg
+*.iso
